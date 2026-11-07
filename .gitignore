@@ -1,0 +1,54 @@
+# Dependencias
+node_modules/
+vendor/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Build
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# Secretos - NUNCA trackear
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials.json
+
+# Test / coverage
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+allure-results/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-error.log*
+pids/
+*.pid
+*.seed
+
+# Sistema operativo / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Datos sensibles de prueba (nunca PII real)
+*.sqlite
+*.sqlite3
+*.db
+dumps/
+*.dump
