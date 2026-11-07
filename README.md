@@ -12,13 +12,13 @@
 
 Cinco anti-patrones reales, cada uno con su versión ingenua y su solución idiomática, medidos con el mismo harness:
 
-| Módulo | Ingenuo | Solución | Evidencia |
-| :--- | :--- | :--- | :--- |
-| **M1 — N+1 Query Explosion** | Lazy loading de 100 entidades con relaciones → 201 queries | `JOIN` + `prefetch` + selección explícita → 2 queries | Contador de queries por modo |
-| **M2 — Carrera de concurrencia** | `if (stock > 0)` en memoria, luego decremento | `SELECT ... FOR UPDATE` o `UPDATE ... WHERE stock > 0` | Test de concurrencia real + `409 Conflict` |
-| **M3 — Idempotencia** | Procesamiento directo de pagos (duplica en reintento) | Middleware con `Idempotency-Key` persistida | Test de reintento sin duplicar cobro |
-| **M4 — Ciclo HTTP bloqueante** | Generar PDF + enviar email en el hilo del request | Redis + worker, retorno `202 Accepted` | Latencia de respuesta con job en curso |
-| **M5 — Paginación masiva** | `OFFSET 450000 LIMIT 50` | `WHERE id < :cursor ORDER BY id DESC LIMIT 50` | `EXPLAIN ANALYZE` comparativo |
+| Módulo                           | Ingenuo                                                    | Solución                                               | Evidencia                                  |
+| :------------------------------- | :--------------------------------------------------------- | :----------------------------------------------------- | :----------------------------------------- |
+| **M1 — N+1 Query Explosion**     | Lazy loading de 100 entidades con relaciones → 201 queries | `JOIN` + `prefetch` + selección explícita → 2 queries  | Contador de queries por modo               |
+| **M2 — Carrera de concurrencia** | `if (stock > 0)` en memoria, luego decremento              | `SELECT ... FOR UPDATE` o `UPDATE ... WHERE stock > 0` | Test de concurrencia real + `409 Conflict` |
+| **M3 — Idempotencia**            | Procesamiento directo de pagos (duplica en reintento)      | Middleware con `Idempotency-Key` persistida            | Test de reintento sin duplicar cobro       |
+| **M4 — Ciclo HTTP bloqueante**   | Generar PDF + enviar email en el hilo del request          | Redis + worker, retorno `202 Accepted`                 | Latencia de respuesta con job en curso     |
+| **M5 — Paginación masiva**       | `OFFSET 450000 LIMIT 50`                                   | `WHERE id < :cursor ORDER BY id DESC LIMIT 50`         | `EXPLAIN ANALYZE` comparativo              |
 
 **Principio de construcción:** cada módulo se construye en dos pasos — primero la versión ingenua, después la optimizada. Sin la versión ingenua no hay benchmark, y sin benchmark el proyecto no cumple su propósito.
 

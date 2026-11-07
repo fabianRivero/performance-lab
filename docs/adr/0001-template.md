@@ -11,9 +11,9 @@
 ## Opciones consideradas
 
 | Opción | A favor | En contra |
-| :--- | :--- | :--- |
-| A | | |
-| B | | |
+| :----- | :------ | :-------- |
+| A      |         |           |
+| B      |         |           |
 
 ## Decisión
 
