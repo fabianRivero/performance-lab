@@ -23,6 +23,33 @@ Ejecutados contra PostgreSQL 17 real, con 100 pedidos × 2 items:
 Las cifras salen de `npm run bench` y se comparan contra `benchmarks/baseline.json` en cada run de CI.
 Si el número de consultas sube, **la CI falla**.
 
+### Resultados medidos (M2)
+
+20 reservas concurrentes contra un stock de 5 unidades. 5 de 5 corridas
+idénticas:
+
+| Mecanismo                                     | Reservas exitosas | Stock final | ¿Correcto?                |
+| :-------------------------------------------- | :---------------: | :---------: | :------------------------ |
+| **Naive** (SELECT + UPDATE sueltos)           |      **20**       |   **-15**   | ❌ Vendió 4× lo que había |
+| **Optimized** (`UPDATE ... WHERE stock >= n`) |         5         |      0      | ✅                        |
+| **Row lock** (`SELECT ... FOR UPDATE`)        |         5         |      0      | ✅                        |
+
+**El hallazgo que hace este módulo interesante:** la ventana de carrera **no** aparece si el
+`SELECT` y el `UPDATE` están en la misma transacción, aunque no haya lock explícito. El `UPDATE`
+toma un lock de fila, las demás transacciones esperan en la cola, y cuando lo adquieren el motor
+**re-evalúa** el `UPDATE` sobre el stock actual.
+
+El problema del modo ingenuo **no es el `UPDATE`**: es que la _decisión_ ("si el stock es mayor que
+cero") se tomó con un valor viejo. La carrera se abre cuando el `SELECT` y el `UPDATE` son
+statements separados, cada uno en su propia transacción implícita — que es exactamente como se
+escribe el código de verdad, porque "para qué abrir transacción si es una sola operación".
+
+**Sobre el `CHECK (stock >= 0)` de la tabla:** convierte el stock negativo en un error de base de datos
+en vez de una corrupción silenciosa. Es la red de seguridad correcta en producción, pero
+**enmascara** el defecto durante la medición. Por eso los tests que necesitan observar el stock
+negativo lo quitan temporalmente, y por eso el modo optimizado se prueba **con y sin** el constraint:
+no depende de la red de seguridad.
+
 ```bash
 npm run bench          # ejecuta el benchmark y escribe el baseline
 npm run bench:check    # compara contra el baseline; falla si hay regresión
