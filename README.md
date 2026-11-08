@@ -61,13 +61,13 @@ npm run bench:check    # compara contra el baseline; falla si hay regresión
 
 Cinco anti-patrones reales, cada uno con su versión ingenua y su solución idiomática, medidos con el mismo harness:
 
-| Módulo                           | Ingenuo                                                       | Solución                                                 | Evidencia                                  |
-| :------------------------------- | :------------------------------------------------------------ | :------------------------------------------------------- | :----------------------------------------- |
-| **M1 — N+1 Query Explosion**     | Lazy loading: 1 + 100 items + 200 productos → **301 queries** | `JOIN` + selección explícita de columnas → **2 queries** | **99.3%** menos queries, 45x de speedup    |
-| **M2 — Carrera de concurrencia** | `if (stock > 0)` en memoria, luego decremento                 | `SELECT ... FOR UPDATE` o `UPDATE ... WHERE stock > 0`   | Test de concurrencia real + `409 Conflict` |
-| **M3 — Idempotencia**            | Procesamiento directo de pagos (duplica en reintento)         | Middleware con `Idempotency-Key` persistida              | Test de reintento sin duplicar cobro       |
-| **M4 — Ciclo HTTP bloqueante**   | Generar PDF + enviar email en el hilo del request             | Redis + worker, retorno `202 Accepted`                   | Latencia de respuesta con job en curso     |
-| **M5 — Paginación masiva**       | `OFFSET 450000 LIMIT 50`                                      | `WHERE id < :cursor ORDER BY id DESC LIMIT 50`           | `EXPLAIN ANALYZE` comparativo              |
+| Módulo                           | Ingenuo                                                       | Solución                                                                      | Evidencia                                           |
+| :------------------------------- | :------------------------------------------------------------ | :---------------------------------------------------------------------------- | :-------------------------------------------------- |
+| **M1 — N+1 Query Explosion**     | Lazy loading: 1 + 100 items + 200 productos → **301 queries** | `JOIN` + selección explícita de columnas → **2 queries**                      | **99.3%** menos queries, 45x de speedup             |
+| **M2 — Carrera de concurrencia** | `SELECT` y `UPDATE` sueltos: la decisión usa stock viejo      | `UPDATE ... WHERE stock >= n` (condicional atómico) o `SELECT ... FOR UPDATE` | **20 reservas venden 20 unidades de un stock de 5** |
+| **M3 — Idempotencia**            | Procesamiento directo de pagos (duplica en reintento)         | Middleware con `Idempotency-Key` persistida                                   | Test de reintento sin duplicar cobro                |
+| **M4 — Ciclo HTTP bloqueante**   | Generar PDF + enviar email en el hilo del request             | Redis + worker, retorno `202 Accepted`                                        | Latencia de respuesta con job en curso              |
+| **M5 — Paginación masiva**       | `OFFSET 450000 LIMIT 50`                                      | `WHERE id < :cursor ORDER BY id DESC LIMIT 50`                                | `EXPLAIN ANALYZE` comparativo                       |
 
 **Principio de construcción:** cada módulo se construye en dos pasos — primero la versión ingenua, después la optimizada. Sin la versión ingenua no hay benchmark, y sin benchmark el proyecto no cumple su propósito.
 
