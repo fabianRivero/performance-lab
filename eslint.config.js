@@ -24,7 +24,10 @@ export default [
         ...globals.node,
       },
       parserOptions: {
-        project: './tsconfig.json',
+        // tsconfig.eslint.json, no tsconfig.json: el tsconfig principal no
+        // incluye scripts/ y ESLint no puede parsear un archivo que su
+        // project reference no cubre.
+        project: './tsconfig.eslint.json',
       },
     },
     plugins: {
@@ -44,6 +47,28 @@ export default [
       eqeqeq: ['error', 'always', { null: 'ignore' }],
       'prefer-const': 'error',
       'no-var': 'error',
+    },
+  },
+  {
+    // Los scripts de CLI y el servidor necesitan imprimir: el reporte del
+    // benchmark ES la salida del comando. Sin esta excepcion, la regla
+    // no-console generaria decenas de warnings que hay que silenciar uno
+    // por uno, y eso empuja a deshabilitarla en bloque.
+    //
+    // El patron cubre toda la capa de infraestructura porque los scripts de
+    // base de datos (migrate, seed) reportan su progreso igual que los
+    // scripts de CLI: son la salida de un comando, no logs de aplicacion.
+    files: ['scripts/**/*.ts', 'src/main.ts', 'src/infrastructure/persistence/*.ts'],
+    rules: {
+      'no-console': 'off',
+    },
+  },
+  {
+    // En los tests, un console.log es la forma de reportar un dato
+    // diagnostico que no cabe en el nombre del test.
+    files: ['tests/**/*.ts'],
+    rules: {
+      'no-console': 'off',
     },
   },
 ];
