@@ -1,0 +1,242 @@
+openapi: 3.1.0
+info:
+  title: Performance Lab API
+  version: 0.1.0
+  description: |
+    API del Web Performance & Resiliency Benchmark Lab.
+
+    Expone los modulos de benchmark para que el dashboard comparativo pueda
+    medir la diferencia entre el modo naive y el optimizado en tiempo real.
+
+    La diferencia observada en el modulo M1 es de 301 a 2 consultas de SQL
+    para el mismo conjunto de datos, con una reduccion del 99.3%.
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:3000
+    description: Desarrollo local
+
+tags:
+  - name: health
+    description: Sondas de liveness y readiness.
+  - name: metrics
+    description: Metricas de observabilidad.
+  - name: benchmark
+    description: Modulos de benchmark comparativos.
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: Estado del servicio y de sus dependencias.
+      description: |
+        Devuelve 200 cuando Postgres y Redis responden, 503 cuando alguno
+        falla. Es el endpoint que consume el HEALTHCHECK del Dockerfile.
+      responses:
+        '200':
+          description: Todas las dependencias responden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Alguna dependencia no responde.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+  /metrics:
+    get:
+      tags: [metrics]
+      summary: Metricas del proceso en formato Prometheus.
+      responses:
+        '200':
+          description: Metricas del proceso.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /api/v1/orders:
+    get:
+      tags: [benchmark]
+      summary: Carga los pedidos con sus items y producto.
+      description: |
+        Modulo M1 (N+1 Query Explosion). El parametro `mode` elige la
+        implementacion:
+
+        * `naive`      - lazy loading: 1 + 100 + 200 = 301 consultas.
+        * `optimized` - JOIN con seleccion explicita: 2 consultas.
+
+        Ambos modos devuelven exactamente el mismo shape de datos; lo que
+        cambia es el coste.
+      parameters:
+        - name: mode
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [naive, optimized]
+            default: optimized
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+      responses:
+        '200':
+          description: Pedidos cargados con las metricas de la operacion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersResponse'
+
+  /api/v1/compare:
+    get:
+      tags: [benchmark]
+      summary: Ejecuta ambos modos y devuelve la comparativa.
+      description: |
+        Corre el modo naive y el optimizado sobre los mismos datos y devuelve
+        la reduccion de consultas y el speedup. El campo `sameData` indica si
+        ambos modos devolvieron exactamente lo mismo: si es `false`, la
+        comparativa no es valida.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+      responses:
+        '200':
+          description: Comparativa entre ambos modos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comparison'
+
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status, uptimeSeconds, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        uptimeSeconds:
+          type: integer
+          minimum: 0
+        checks:
+          type: object
+          required: [database, redis]
+          properties:
+            database:
+              $ref: '#/components/schemas/DependencyCheck'
+            redis:
+              $ref: '#/components/schemas/DependencyCheck'
+
+    DependencyCheck:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+        latencyMs:
+          type: [number, 'null']
+          description: Latencia del check, en milisegundos.
+
+    QueryMetrics:
+      type: object
+      required: [queries, durationMs]
+      properties:
+        queries:
+          type: integer
+          minimum: 0
+          description: Numero de consultas de SQL ejecutadas.
+        durationMs:
+          type: number
+          minimum: 0
+          description: Duracion total de la operacion, en milisegundos.
+
+    OrderItemView:
+      type: object
+      required: [itemId, productId, quantity, unitCents, productName]
+      properties:
+        itemId:
+          type: integer
+        productId:
+          type: integer
+        quantity:
+          type: integer
+          minimum: 1
+        unitCents:
+          type: integer
+          minimum: 0
+          description: Precio unitario en centavos. Enteros, nunca flotantes.
+        productName:
+          type: string
+
+    OrderView:
+      type: object
+      required: [id, reference, customerId, customerName, totalCents, status, items]
+      properties:
+        id:
+          type: integer
+        reference:
+          type: string
+        customerId:
+          type: integer
+        customerName:
+          type: string
+        totalCents:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [pending, paid, shipped, cancelled]
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItemView'
+
+    OrdersResponse:
+      type: object
+      required: [mode, metrics, orders]
+      properties:
+        mode:
+          type: string
+          enum: [naive, optimized]
+        metrics:
+          $ref: '#/components/schemas/QueryMetrics'
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderView'
+
+    Comparison:
+      type: object
+      required: [naive, optimized, queryReductionPercent, speedup, sameData]
+      properties:
+        naive:
+          $ref: '#/components/schemas/QueryMetrics'
+        optimized:
+          $ref: '#/components/schemas/QueryMetrics'
+        queryReductionPercent:
+          type: number
+          description: Porcentaje de consultas reducidas.
+        speedup:
+          type: number
+          description: Ratio de duracion naive / optimizado.
+        sameData:
+          type: boolean
+          description: |
+            Si ambos modos devolvieron exactamente los mismos datos. Un
+            benchmark que compara datos distintos no mide una mejora.
