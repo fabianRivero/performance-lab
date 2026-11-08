@@ -65,6 +65,12 @@ npm test
 
 **Resultado verificado:** 53 tests en verde (13 unitarios + 40 de integración).
 
+> **Nota sobre la configuracion:** hay dos configs de Vitest, y cada suite usa el suyo.
+> `vitest.config.ts` incluye solo `tests/unit`; `vitest.integration.config.ts` incluye solo
+> `tests/integration` y desactiva el paralelismo de archivos (los tests de integracion
+> comparten contenedores). Por eso los scripts pasan `--config` de forma explicita: con el
+> config por defecto, `npm run test:integration` no encuentra archivos.
+
 ### Qué cubre cada grupo
 
 | Archivo                                    | Qué prueba                                                        |

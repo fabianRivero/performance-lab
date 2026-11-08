@@ -154,3 +154,17 @@ Dockerfile          # build multi-stage, usuario sin privilegios, HEALTHCHECK
 ## Licencia
 
 MIT
+
+---
+
+## Como probarlo
+
+La guia completa esta en **[COMO_PROBAR.md](COMO_PROBAR.md)**: como levantar el
+stack en un comando, que tests existen, como ver los numeros del benchmark,
+como arrancar el servidor y como reproducir la carrera de concurrencia.
+
+```bash
+npm run bootstrap   # stack + migraciones + seed
+npm test            # 53 tests
+npm run bench       # 301 -> 2 queries
+```
