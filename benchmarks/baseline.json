@@ -1,0 +1,15 @@
+{
+  "module": "m1-n-plus-one",
+  "recordedAt": "2026-11-08T16:18:58.564Z",
+  "orderCount": 100,
+  "naive": {
+    "queries": 301,
+    "durationMs": 167.58
+  },
+  "optimized": {
+    "queries": 2,
+    "durationMs": 2.82
+  },
+  "queryReductionPercent": 99.34,
+  "speedup": 59.343
+}
