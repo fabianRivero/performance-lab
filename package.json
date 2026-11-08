@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -22,7 +22,14 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "bench": "tsx scripts/bench.ts",
-    "bootstrap": "tsx scripts/bootstrap.ts"
+    "bootstrap": "tsx scripts/bootstrap.ts",
+    "migrate": "tsx src/infrastructure/persistence/migrate.ts",
+    "seed": "tsx src/infrastructure/persistence/seed.ts",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:reset": "docker compose down -v",
+    "bench:check": "tsx scripts/bench-check.ts",
+    "openapi:validate": "tsx scripts/validate-openapi.ts"
   },
   "keywords": [
     "performance",
@@ -38,6 +45,7 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.0",
     "@types/node": "^26.6.6",
+    "@types/pg": "^8.23.1",
     "@typescript-eslint/eslint-plugin": "^8.72.1",
     "@typescript-eslint/parser": "^8.72.1",
     "@vitest/coverage-v8": "^5.1.0",
@@ -60,5 +68,10 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/<usuario>/performance-lab.git"
+  },
+  "dependencies": {
+    "ioredis": "5.4.1",
+    "pg": "^8.23.1",
+    "redis": "^6.3.1"
   }
 }
