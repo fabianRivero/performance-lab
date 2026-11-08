@@ -1,0 +1,26 @@
+# Normalizacion de fin de linea.
+#
+# Sin esto, core.autocrlf=true en Windows convierte LF a CRLF en el checkout,
+# y el formateo con Prettier (endOfLine: lf) falla en 33 archivos. Con
+# .gitattributes, el repo se ve igual en Windows, macOS y Linux, que es lo
+# que necesita un hiring manager que lo clone desde otra plataforma.
+
+* text=auto eol=lf
+
+# Archivos que deben quedar con CRLF de forma explicita.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binarios: nunca se deben convertir.
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.gz binary
+
+# Lenguajes con contenido sensible a los espacios.
+*.md diff=markdown
+*.sql diff=sql
