@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { reservationQuantity } from '../../src/domain/inventory/inventory.js';
 
 /**
  * Test de humo de la cadena de herramientas.
  *
- * No prueba logica de negocio: prueba que el harness de testing funciona.
- * Si este test corre, entonces vitest, TypeScript, ESLint y el path de
- * resolucion de modulos estan operativos. Es la evidencia minima de que
- * la Fase 0 esta completa.
+ * No prueba logica de negocio (eso lo hace tests/unit/domain/). Prueba que
+ * el harness de testing funciona: que vitest corre, que TypeScript compila
+ * con tipado estricto y que la resolucion de modulos ESM funciona.
+ *
+ * Si este test pasa, la cadena esta operativa. Es la evidencia minima de
+ * que la Fase 0 esta completa.
  */
 describe('harness de testing', () => {
   it('ejecuta tests unitarios', () => {
@@ -14,8 +17,9 @@ describe('harness de testing', () => {
   });
 
   it('resuelve imports ESM', async () => {
-    const { sum } = await import('../../src/domain/math/sum.js');
-    expect(sum(2, 3)).toBe(5);
+    const { evaluateReservation } = await import('../../src/domain/inventory/inventory.js');
+    const outcome = evaluateReservation(10, reservationQuantity(3));
+    expect(outcome).toEqual({ ok: true, remaining: 7 });
   });
 
   it('aplica tipado estricto: no hay any implicito', () => {
