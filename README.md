@@ -3,8 +3,30 @@
 > **Web Performance & Resiliency Benchmark Lab**
 > Interactivo entorno de producción que demuestra, mide y compara anti-patrones comunes en aplicaciones web frente a sus soluciones idiomáticas de ingeniería.
 
-> **Estado:** en construcción — Fase 1 del plan (Semanas 1-4).
+> **Estado:** Fase 1 en curso — módulo M1 completo y medido.
 > Documentación completa del diseño: caso de estudio en el portafolio.
+
+---
+
+## Resultados medidos (M1)
+
+Ejecutados contra PostgreSQL 17 real, con 100 pedidos × 2 items:
+
+| Modo                                          | Consultas SQL | Duración | Speedup |
+| :-------------------------------------------- | :-----------: | :------: | :-----: |
+| **Naive** (lazy loading)                      |    **301**    | 367.6 ms |   1x    |
+| **Optimizado** (`JOIN` + columnas explícitas) |     **2**     |  8.2 ms  | **45x** |
+
+- **Reducción de consultas: 99.3%**
+- **Datos idénticos entre modos: verificado** — un benchmark que compara datos distintos no mide nada.
+
+Las cifras salen de `npm run bench` y se comparan contra `benchmarks/baseline.json` en cada run de CI.
+Si el número de consultas sube, **la CI falla**.
+
+```bash
+npm run bench          # ejecuta el benchmark y escribe el baseline
+npm run bench:check    # compara contra el baseline; falla si hay regresión
+```
 
 ---
 
@@ -12,13 +34,13 @@
 
 Cinco anti-patrones reales, cada uno con su versión ingenua y su solución idiomática, medidos con el mismo harness:
 
-| Módulo                           | Ingenuo                                                    | Solución                                               | Evidencia                                  |
-| :------------------------------- | :--------------------------------------------------------- | :----------------------------------------------------- | :----------------------------------------- |
-| **M1 — N+1 Query Explosion**     | Lazy loading de 100 entidades con relaciones → 201 queries | `JOIN` + `prefetch` + selección explícita → 2 queries  | Contador de queries por modo               |
-| **M2 — Carrera de concurrencia** | `if (stock > 0)` en memoria, luego decremento              | `SELECT ... FOR UPDATE` o `UPDATE ... WHERE stock > 0` | Test de concurrencia real + `409 Conflict` |
-| **M3 — Idempotencia**            | Procesamiento directo de pagos (duplica en reintento)      | Middleware con `Idempotency-Key` persistida            | Test de reintento sin duplicar cobro       |
-| **M4 — Ciclo HTTP bloqueante**   | Generar PDF + enviar email en el hilo del request          | Redis + worker, retorno `202 Accepted`                 | Latencia de respuesta con job en curso     |
-| **M5 — Paginación masiva**       | `OFFSET 450000 LIMIT 50`                                   | `WHERE id < :cursor ORDER BY id DESC LIMIT 50`         | `EXPLAIN ANALYZE` comparativo              |
+| Módulo                           | Ingenuo                                                       | Solución                                                 | Evidencia                                  |
+| :------------------------------- | :------------------------------------------------------------ | :------------------------------------------------------- | :----------------------------------------- |
+| **M1 — N+1 Query Explosion**     | Lazy loading: 1 + 100 items + 200 productos → **301 queries** | `JOIN` + selección explícita de columnas → **2 queries** | **99.3%** menos queries, 45x de speedup    |
+| **M2 — Carrera de concurrencia** | `if (stock > 0)` en memoria, luego decremento                 | `SELECT ... FOR UPDATE` o `UPDATE ... WHERE stock > 0`   | Test de concurrencia real + `409 Conflict` |
+| **M3 — Idempotencia**            | Procesamiento directo de pagos (duplica en reintento)         | Middleware con `Idempotency-Key` persistida              | Test de reintento sin duplicar cobro       |
+| **M4 — Ciclo HTTP bloqueante**   | Generar PDF + enviar email en el hilo del request             | Redis + worker, retorno `202 Accepted`                   | Latencia de respuesta con job en curso     |
+| **M5 — Paginación masiva**       | `OFFSET 450000 LIMIT 50`                                      | `WHERE id < :cursor ORDER BY id DESC LIMIT 50`           | `EXPLAIN ANALYZE` comparativo              |
 
 **Principio de construcción:** cada módulo se construye en dos pasos — primero la versión ingenua, después la optimizada. Sin la versión ingenua no hay benchmark, y sin benchmark el proyecto no cumple su propósito.
 
@@ -36,11 +58,34 @@ Cinco anti-patrones reales, cada uno con su versión ingenua y su solución idio
 ## Arranque
 
 ```bash
-# Requisito: Docker Desktop corriendo
-make bootstrap     # levanta postgres + redis, aplica migraciones, corre seeds
-make dev          # backend + frontend
-make test         # suite completa
-make bench        # benchmarks comparativos
+# Requisito: Docker Desktop corriendo y Node 22 LTS (el .nvmrc lo fija)
+npm run bootstrap        # postgres + redis + migraciones + seed, en un comando
+npm run dev             # servidor HTTP con los endpoints de benchmark
+npm test                # suite unitaria
+npm run test:integration # tests contra Postgres y Redis reales
+npm run bench           # benchmarks comparativos
+npm run bench:check     # verifica contra el baseline (lo que corre la CI)
+npm run verify          # typecheck + lint + format + tests
+```
+
+### Endpoints
+
+| Endpoint                                   | Qué hace                                                                              |
+| :----------------------------------------- | :------------------------------------------------------------------------------------ |
+| `GET /health`                              | Estado del servicio y de sus dependencias. Lo consume el `HEALTHCHECK` del Dockerfile |
+| `GET /metrics`                             | Métricas del proceso en formato Prometheus                                            |
+| `GET /api/v1/orders?mode=naive\|optimized` | Carga los pedidos con el modo elegido                                                 |
+| `GET /api/v1/compare`                      | Ejecuta ambos modos y devuelve la comparativa                                         |
+
+### Docker
+
+```bash
+docker compose up -d --wait    # stack de datos
+docker build -t performance-lab .
+docker run --rm -p 3000:3000 \
+  -e DATABASE_URL=postgresql://app:app@host.docker.internal:5432/app_dev \
+  -e REDIS_URL=redis://host.docker.internal:6379 \
+  performance-lab
 ```
 
 ---
@@ -60,6 +105,13 @@ docs/
   observability.md  # SLOs, alertas, plan de observabilidad
 benchmarks/
   baseline.json     # referencia contra la que la CI valida regresiones
+scripts/
+  bootstrap.ts      # arranque en un comando
+  bench.ts          # ejecuta el benchmark y escribe el baseline
+  bench-check.ts    # compara contra el baseline; falla si hay regresion
+  validate-openapi.ts # valida el contrato y detecta drift con el codigo
+openapi.yaml        # contrato de la API (OpenAPI 3.1)
+Dockerfile          # build multi-stage, usuario sin privilegios, HEALTHCHECK
 ```
 
 ---
