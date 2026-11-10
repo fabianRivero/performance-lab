@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { createPool, type InstrumentedPool } from './database.js';
 
@@ -10,6 +11,30 @@ import { createPool, type InstrumentedPool } from './database.js';
  * lexicografico. El registro de aplicadas vive en la tabla `_migrations`, lo
  * que hace el proceso idempotente: correr bootstrap dos veces no duplica nada.
  */
+
+/**
+ * Indica si este modulo se esta ejecutando como script principal.
+ *
+ * Compara la ruta del modulo con la del script en ejecucion, normalizando
+ * separadores y resolviendo enlaces simbolicos. La comparacion ingenua con
+ * `file://${process.argv[1]}` falla en Windows: la ruta del script tiene
+ * backslashes y el prefijo queda como "file://C:/..." en vez de
+ * "file:///C:/...", con lo que el guard nunca se cumple.
+ */
+export function isMainModule(moduleUrl: string): boolean {
+  const entry = process.argv[1];
+  if (!entry) {
+    return false;
+  }
+
+  try {
+    const modulePath = fileURLToPath(moduleUrl);
+    const entryPath = resolve(entry);
+    return modulePath === entryPath;
+  } catch {
+    return false;
+  }
+}
 
 const MIGRATIONS_DIR = process.env['MIGRATIONS_DIR'] ?? join(process.cwd(), 'db', 'migrations');
 
@@ -69,7 +94,14 @@ export async function runMigrations(pool: InstrumentedPool = createPool()): Prom
   console.log(`[migrate] ${count} migracion(es) aplicada(s).`);
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`) {
+// Deteccion de "ejecutado como script principal".
+//
+// La comparacion ingenua con `file://${argv[1]}` NO funciona en Windows:
+// argv[1] es una ruta con backslashes y el resultado es "file://C:/..." en
+// lugar de "file:///C:/...", con lo que el guard nunca se cumple y el
+// script no hace nada. Se compara la ruta resuelta del modulo con la del
+// script, que es la forma que funciona en las tres plataformas.
+if (isMainModule(import.meta.url)) {
   const pool = createPool();
   runMigrations(pool)
     .then(async () => {

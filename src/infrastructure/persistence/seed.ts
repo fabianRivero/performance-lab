@@ -1,3 +1,4 @@
+import { isMainModule } from './migrate.js';
 import { createPool, type InstrumentedPool } from './database.js';
 
 /**
@@ -76,7 +77,7 @@ export async function seed(pool: InstrumentedPool): Promise<void> {
   console.log(`[seed] Listo: ${counts.rows[0]?.orders} pedidos, ${counts.rows[0]?.items} items.`);
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`) {
+if (isMainModule(import.meta.url)) {
   const pool = createPool();
   seed(pool)
     .then(async () => {
