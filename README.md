@@ -76,6 +76,43 @@ atómicamente quién la reserva, así que dos reintentos simultáneos no pueden 
 lo detecta por la huella del payload y responde **409**, sin cobrar. Y dos peticiones que solo difieren en
 la caja de la moneda (`usd` vs `USD`) se normalizan y cuentan como la misma operación.
 
+### Resultados medidos (M4)
+
+10 peticiones simultáneas que generan un reporte de 150 ms:
+
+| Modo                                            | Tiempo total | Por request | Respuestas |
+| :---------------------------------------------- | -----------: | ----------: | ---------: |
+| **Bloqueante** (trabajo en el hilo del request) |       151 ms |       15 ms |         10 |
+| **Asíncrono** (encola y responde `202`)         |     **4 ms** |  **0.4 ms** |         10 |
+
+**37.8 veces más rápido.** El motivo no es que el trabajo sea más rápido: es que el request **no
+hace el trabajo**. Solo encola y devuelve un id. El trabajo real lo ejecuta el worker, en background.
+
+Eso es lo que evita que el servicio se caiga: en Node el event loop es único, y con el modo bloqueante
+10 peticiones concurrentes ocupan el proceso durante 150 ms **cada una**. Con el modo asíncrono, el proceso
+libera el event loop en milisegundos.
+
+El estado del trabajo es consultable (`GET /jobs/:id`), que es lo que hace que el `202` sea usable en vez
+de una caja negra.
+
+### Resultados medidos (M5)
+
+Filas que la base de datos **recorre** para devolver 20 por página, sobre 1.000 pedidos:
+
+| Páginas | Offset recorre | Cursor recorre |     Ratio |
+| :-----: | -------------: | -------------: | --------: |
+|    5    |            300 |            100 |        3x |
+|   10    |          1.100 |            200 |      5.5x |
+|   20    |          4.200 |            400 |     10.5x |
+| **50**  |     **25.500** |      **1.000** | **25.5x** |
+
+El ratio es `(n+1)/2`: **crece linealmente con la profundidad de la paginación**. A la página 100, el
+motor de offset recorrería 50 veces más filas que el cursor para devolver las mismas 50.
+
+El cursor tiene además una ventaja que no aparece en la tabla: es **estable ante inserciones
+concurrentes**. El módulo lo demuestra con dos tests que lo dicen explicitamente — el cursor no repite
+filas tras una inserción entre páginas, y el offset sí las repite.
+
 ```bash
 npm run bench          # ejecuta el benchmark y escribe el baseline
 npm run bench:check    # compara contra el baseline; falla si hay regresión
@@ -87,13 +124,13 @@ npm run bench:check    # compara contra el baseline; falla si hay regresión
 
 Cinco anti-patrones reales, cada uno con su versión ingenua y su solución idiomática, medidos con el mismo harness:
 
-| Módulo                           | Ingenuo                                                       | Solución                                                                      | Evidencia                                           |
-| :------------------------------- | :------------------------------------------------------------ | :---------------------------------------------------------------------------- | :-------------------------------------------------- |
-| **M1 — N+1 Query Explosion**     | Lazy loading: 1 + 100 items + 200 productos → **301 queries** | `JOIN` + selección explícita de columnas → **2 queries**                      | **99.3%** menos queries, 45x de speedup             |
-| **M2 — Carrera de concurrencia** | `SELECT` y `UPDATE` sueltos: la decisión usa stock viejo      | `UPDATE ... WHERE stock >= n` (condicional atómico) o `SELECT ... FOR UPDATE` | **20 reservas venden 20 unidades de un stock de 5** |
-| **M3 — Idempotencia de pagos**   | `SELECT` la clave, cobra, y recién guarda el resultado        | Reserva atómica de la clave (`ON CONFLICT DO NOTHING`) antes de cobrar        | **10 webhooks concurrentes: 10 cobros reales vs 1** |
-| **M4 — Ciclo HTTP bloqueante**   | Generar PDF + enviar email en el hilo del request             | Redis + worker, retorno `202 Accepted`                                        | Latencia de respuesta con job en curso              |
-| **M5 — Paginación masiva**       | `OFFSET 450000 LIMIT 50`                                      | `WHERE id < :cursor ORDER BY id DESC LIMIT 50`                                | `EXPLAIN ANALYZE` comparativo                       |
+| Módulo                           | Ingenuo                                                                               | Solución                                                                      | Evidencia                                           |
+| :------------------------------- | :------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------- | :-------------------------------------------------- |
+| **M1 — N+1 Query Explosion**     | Lazy loading: 1 + 100 items + 200 productos → **301 queries**                         | `JOIN` + selección explícita de columnas → **2 queries**                      | **99.3%** menos queries, 45x de speedup             |
+| **M2 — Carrera de concurrencia** | `SELECT` y `UPDATE` sueltos: la decisión usa stock viejo                              | `UPDATE ... WHERE stock >= n` (condicional atómico) o `SELECT ... FOR UPDATE` | **20 reservas venden 20 unidades de un stock de 5** |
+| **M3 — Idempotencia de pagos**   | `SELECT` la clave, cobra, y recién guarda el resultado                                | Reserva atómica de la clave (`ON CONFLICT DO NOTHING`) antes de cobrar        | **10 webhooks concurrentes: 10 cobros reales vs 1** |
+| **M4 — Ciclo HTTP bloqueante**   | Genera el reporte en el hilo del request: el cliente espera y el worker queda ocupado | Encola en Redis y responde `202 Accepted`; el worker lo procesa en background | **10 peticiones: 151ms vs 4ms (37.8x)**             |
+| **M5 — Paginación masiva**       | `OFFSET 450000`: el motor recorre 450.000 filas para descartarlas                     | Cursor por índice: `WHERE id > cursor`, coste O(limit) en cualquier página    | **A 50 páginas: 25.500 filas vs 1.000 (25.5x)**     |
 
 **Principio de construcción:** cada módulo se construye en dos pasos — primero la versión ingenua, después la optimizada. Sin la versión ingenua no hay benchmark, y sin benchmark el proyecto no cumple su propósito.
 
