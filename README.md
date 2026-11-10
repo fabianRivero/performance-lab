@@ -50,6 +50,32 @@ en vez de una corrupción silenciosa. Es la red de seguridad correcta en producc
 negativo lo quitan temporalmente, y por eso el modo optimizado se prueba **con y sin** el constraint:
 no depende de la red de seguridad.
 
+### Resultados medidos (M3)
+
+10 webhooks concurrentes con la misma clave de idempotencia (el mismo pago,
+reintentado 10 veces). 5 de 5 corridas idénticas:
+
+| Mecanismo                                       | Cobros REALES | Respuestas al cliente |
+| :---------------------------------------------- | :-----------: | :-------------------: |
+| **Naive** (cobrar y después guardar)            |    **10**     |          10           |
+| **Atómico** (reservar la clave antes de cobrar) |     **1**     |          10           |
+
+El cliente mandó 10 webhooks del mismo pago. El modo ingenuo **cobró 10 veces**. El atómico
+cobró una y respondió las 10 con el resultado original.
+
+**Que los 10 respondan OK en ambos casos es lo que hace el cobro duplicado tan difícil de detectar:**
+el cliente no ve ningún error. El duplicado aparece meses después, en un reclamo de cobro, cuando ya
+no se puede saber cuándo pasó.
+
+**La diferencia entre los dos mecanismos es una sola cosa:** en el ingenuo, entre cobrar y guardar hay una
+ventana en la que un reintento no encuentra la clave y cobra otra vez. El modo atómico reserva la clave
+con un `INSERT ... ON CONFLICT DO NOTHING` **antes** de cobrar: el motor de la base de datos decide
+atómicamente quién la reserva, así que dos reintentos simultáneos no pueden cobrar los dos.
+
+**Reusar una clave para una operación distinta** no es un reintento, es un error del cliente: el módulo
+lo detecta por la huella del payload y responde **409**, sin cobrar. Y dos peticiones que solo difieren en
+la caja de la moneda (`usd` vs `USD`) se normalizan y cuentan como la misma operación.
+
 ```bash
 npm run bench          # ejecuta el benchmark y escribe el baseline
 npm run bench:check    # compara contra el baseline; falla si hay regresión
