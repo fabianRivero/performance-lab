@@ -91,7 +91,7 @@ Cinco anti-patrones reales, cada uno con su versión ingenua y su solución idio
 | :------------------------------- | :------------------------------------------------------------ | :---------------------------------------------------------------------------- | :-------------------------------------------------- |
 | **M1 — N+1 Query Explosion**     | Lazy loading: 1 + 100 items + 200 productos → **301 queries** | `JOIN` + selección explícita de columnas → **2 queries**                      | **99.3%** menos queries, 45x de speedup             |
 | **M2 — Carrera de concurrencia** | `SELECT` y `UPDATE` sueltos: la decisión usa stock viejo      | `UPDATE ... WHERE stock >= n` (condicional atómico) o `SELECT ... FOR UPDATE` | **20 reservas venden 20 unidades de un stock de 5** |
-| **M3 — Idempotencia**            | Procesamiento directo de pagos (duplica en reintento)         | Middleware con `Idempotency-Key` persistida                                   | Test de reintento sin duplicar cobro                |
+| **M3 — Idempotencia de pagos**   | `SELECT` la clave, cobra, y recién guarda el resultado        | Reserva atómica de la clave (`ON CONFLICT DO NOTHING`) antes de cobrar        | **10 webhooks concurrentes: 10 cobros reales vs 1** |
 | **M4 — Ciclo HTTP bloqueante**   | Generar PDF + enviar email en el hilo del request             | Redis + worker, retorno `202 Accepted`                                        | Latencia de respuesta con job en curso              |
 | **M5 — Paginación masiva**       | `OFFSET 450000 LIMIT 50`                                      | `WHERE id < :cursor ORDER BY id DESC LIMIT 50`                                | `EXPLAIN ANALYZE` comparativo                       |
 
