@@ -138,6 +138,95 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return;
   }
 
+  if (url.pathname === '/api/v1/benchmarks') {
+    // Todos los modulos del benchmark, para que el dashboard pueda mostrar
+    // la comparativa completa en una sola vista.
+    const { compareNPlusOne } = await import('./modules/m1-n-plus-one/orders-loader.js');
+    const { compareUnderConcurrency } =
+      await import('./modules/m2-concurrency/stock-reservation.js');
+
+    const limit = Number(url.searchParams.get('limit') ?? 100);
+
+    // El conteo de queries es POR OPERACION, no acumulado.
+    //
+    // El pool lleva un contador global desde su creacion, asi que si se
+    // midieran varios modulos en secuencia sin snapshots, el segundo
+    // reportedaria el total acumulado: el dashboard llegaba a mostrar 341
+    // queries en vez de 301.
+    const queriesBefore = pool.queryCount();
+    const m1 = await compareNPlusOne(pool, limit);
+    const m1Queries = pool.queryCount() - queriesBefore;
+
+    // La concurrencia se mide con el stock disponible en este momento.
+    const stock = 5;
+    await pool.query('UPDATE inventory SET stock = $1, version = 0 WHERE product_id = 1', [stock]);
+    const m2Naive = await compareUnderConcurrency(pool, 'naive', 1, stock, limit);
+    const m2Optimized = await compareUnderConcurrency(pool, 'optimized', 1, stock, limit);
+    await pool.query('UPDATE inventory SET stock = 100, version = 0 WHERE product_id = 1');
+
+    sendJson(res, 200, {
+      generatedAt: new Date().toISOString(),
+      modules: [
+        {
+          id: 'm1-n-plus-one',
+          title: 'N+1 Query Explosion',
+          kind: 'queries',
+          naive: { metric: m1.naive.queries, durationMs: m1.naive.durationMs },
+          optimized: { metric: m1.optimized.queries, durationMs: m1.optimized.durationMs },
+          unit: 'queries',
+          detail: {
+            queryReductionPercent: m1.queryReductionPercent,
+            speedup: m1.speedup,
+            sameData: m1.sameData,
+            queries: m1Queries,
+          },
+        },
+        {
+          id: 'm2-concurrency',
+          title: 'Carrera de concurrencia',
+          kind: 'invariant',
+          naive: { metric: m2Naive.successes, durationMs: m2Naive.durationMs },
+          optimized: { metric: m2Optimized.successes, durationMs: m2Optimized.durationMs },
+          unit: 'reservas exitosas',
+          detail: {
+            stock: m2Naive.stock,
+            attempts: m2Naive.attempts,
+            naiveFinalStock: m2Naive.finalStock,
+            naiveConsistent: m2Naive.consistent,
+            optimizedFinalStock: m2Optimized.finalStock,
+            optimizedConsistent: m2Optimized.consistent,
+          },
+        },
+      ],
+    });
+    return;
+  }
+
+  if (url.pathname === '/api/v1/health-summary') {
+    // Resumen del estado para la cabecera del dashboard.
+    const status = await healthStatus();
+    // pool.query devuelve el resultado completo: { rows, rowCount, ... }.
+    // No se desestructura como { query } porque query es la promesa, no el
+    // resultado: eso rompia con 'Cannot read properties of undefined'.
+    const ordersResult = await pool.query<{ total: string }>(
+      'SELECT count(*)::text AS total FROM orders',
+    );
+    const itemsResult = await pool.query<{ total: string }>(
+      'SELECT count(*)::text AS total FROM order_items',
+    );
+
+    sendJson(res, 200, {
+      status: status.status,
+      uptimeSeconds: status.uptimeSeconds,
+      dependencies: status.checks,
+      dataset: {
+        orders: Number(ordersResult.rows[0]?.total ?? 0),
+        orderItems: Number(itemsResult.rows[0]?.total ?? 0),
+      },
+    });
+    return;
+  }
+
   if (url.pathname === '/api/v1/compare') {
     const { compareNPlusOne } = await import('./modules/m1-n-plus-one/orders-loader.js');
     const limit = Number(url.searchParams.get('limit') ?? 100);

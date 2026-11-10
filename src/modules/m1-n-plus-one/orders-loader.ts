@@ -1,3 +1,4 @@
+import type { QueryResult, QueryResultRow } from 'pg';
 import type { InstrumentedPool } from '../../infrastructure/persistence/database.js';
 
 /**
@@ -94,8 +95,31 @@ export async function loadOrdersNaive(
 ): Promise<OrdersWithMetrics> {
   const started = performance.now();
 
-  const { result, queries } = await pool.withQueryCount(async () => {
-    const orderRows = await pool.query<{
+  // El conteo es LOCAL a esta operacion, no el del pool.
+  //
+  // El contador del pool es global desde su creacion. Si dos operaciones
+  // corren a la vez (el doble montaje del StrictMode en desarrollo, o un
+  // auto-refresh que pisa a una carga en curso), cada una ve los queries
+  // de la otra y el resultado sale inflado: el dashboard llegaba a
+  // mostrar 307 queries en vez de 301.
+  let queries = 0;
+
+  // Wrapper local que cuenta y delega. Es MAS SEGURO que poner un count()
+  // antes de cada query: si se agrega una consulta nueva y se olvida el
+  // count, el numero miente. Con el wrapper, toda query de la operacion
+  // pasa por ahi y no se puede olvidar.
+  const counting = {
+    query: async <R extends QueryResultRow = QueryResultRow>(
+      sql: string,
+      values?: unknown[],
+    ): Promise<QueryResult<R>> => {
+      queries += 1;
+      return pool.query<R>(sql, values);
+    },
+  };
+
+  const { result } = await pool.withQueryCount(async () => {
+    const orderRows = await counting.query<{
       id: number;
       reference: string;
       customer_id: number;
@@ -116,7 +140,7 @@ export async function loadOrdersNaive(
 
     for (const row of orderRows.rows) {
       // N+1 parte 1: los items de este pedido.
-      const itemRows = await pool.query<{
+      const itemRows = await counting.query<{
         id: number;
         order_id: number;
         product_id: number;
@@ -134,7 +158,7 @@ export async function loadOrdersNaive(
       // Este es el N+1 real, sin saneamiento.
       const items: OrderItemView[] = [];
       for (const item of itemRows.rows) {
-        const productRows = await pool.query<{ id: number; name: string }>(
+        const productRows = await counting.query<{ id: number; name: string }>(
           'SELECT id, name FROM products WHERE id = $1',
           [item.product_id],
         );
@@ -186,8 +210,24 @@ export async function loadOrdersOptimized(
 ): Promise<OrdersWithMetrics> {
   const started = performance.now();
 
-  const { result, queries } = await pool.withQueryCount(async () => {
-    const orderRows = await pool.query<{
+  let queries = 0;
+
+  // Wrapper local que cuenta y delega. Es MAS SEGURO que poner un count()
+  // antes de cada query: si se agrega una consulta nueva y se olvida el
+  // count, el numero miente. Con el wrapper, toda query de la operacion
+  // pasa por ahi y no se puede olvidar.
+  const counting = {
+    query: async <R extends QueryResultRow = QueryResultRow>(
+      sql: string,
+      values?: unknown[],
+    ): Promise<QueryResult<R>> => {
+      queries += 1;
+      return pool.query<R>(sql, values);
+    },
+  };
+
+  const { result } = await pool.withQueryCount(async () => {
+    const orderRows = await counting.query<{
       id: number;
       reference: string;
       customer_id: number;
@@ -204,7 +244,7 @@ export async function loadOrdersOptimized(
       [limit],
     );
 
-    const itemRows = await pool.query<{
+    const itemRows = await counting.query<{
       id: number;
       order_id: number;
       product_id: number;
