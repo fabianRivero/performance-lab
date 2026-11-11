@@ -209,3 +209,34 @@ jobs:
           name: benchmark-report
           path: benchmarks/
           retention-days: 7
+
+  # --- Job 8: smoke test del stack completo ---
+  # Valida que los cuatro servicios levantan juntos y que el proxy expone
+  # el dashboard y la API. Cada pieza por separado puede pasar y el
+  # conjunto fallar: por eso este job existe.
+  stack-smoke:
+    name: Stack Smoke Test
+    runs-on: ubuntu-latest
+    needs: [lint-typecheck, integration-tests]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+      - run: npm ci
+      - name: Levantar el stack completo
+        run: |
+          docker compose -f docker-compose.stack.yml up -d --build --wait
+      - name: Verificar que la API responde
+        run: |
+          curl --fail --silent --show-error --retry 10 --retry-delay 3             http://localhost:8080/health | grep -q '"status"'
+      - name: Verificar los headers de seguridad
+        run: |
+          curl --silent --head http://localhost:8080/ | grep -qi "content-security-policy"
+      - name: Logs si algo falla
+        if: failure()
+        run: docker compose -f docker-compose.stack.yml logs --tail=100
+      - name: Detener el stack
+        if: always()
+        run: docker compose -f docker-compose.stack.yml down -v
