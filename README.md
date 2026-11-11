@@ -1,5 +1,11 @@
 # Performance Lab
 
+![coverage](badges/coverage.svg)
+![tests](https://img.shields.io/badge/tests-89%20verdes-059669)
+![modules](https://img.shields.io/badge/módulos-5-2563eb)
+![node](https://img.shields.io/badge/node-22%20LTS-339933)
+![license](https://img.shields.io/badge/license-MIT-64748b)
+
 > **Web Performance & Resiliency Benchmark Lab**
 > Interactivo entorno de producción que demuestra, mide y compara anti-patrones comunes en aplicaciones web frente a sus soluciones idiomáticas de ingeniería.
 

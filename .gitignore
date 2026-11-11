@@ -25,6 +25,7 @@ secrets/
 credentials.json
 
 # Test / coverage
+# El badge se versiona en badges/; el reporte generado no.
 coverage/
 .nyc_output/
 playwright-report/
