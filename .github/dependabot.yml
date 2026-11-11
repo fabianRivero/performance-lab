@@ -1,0 +1,36 @@
+# Actualizaciones automaticas de dependencias.
+#
+# El criterio 8 de §8.2 pide Dependabot explicitamente. Un PR de dependencia
+# con vulnerabilidades aplicadas es la via mas comun de un incidente de
+# supply chain.
+version: 2
+
+updates:
+  # Dependencias de npm del backend.
+  - package-ecosystem: npm
+    directory: '/'
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - backend
+    commit-message:
+      prefix: 'chore(deps)'
+
+  # Dependencias de las acciones de GitHub: una version vieja de
+  # actions/checkout es un riesgo de seguridad en si misma.
+  - package-ecosystem: github-actions
+    directory: '/'
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - ci
+    commit-message:
+      prefix: 'chore(ci)'
