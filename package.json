@@ -29,7 +29,13 @@
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v",
     "bench:check": "tsx scripts/bench-check.ts",
-    "openapi:validate": "tsx scripts/validate-openapi.ts"
+    "openapi:validate": "tsx scripts/validate-openapi.ts",
+    "migrate:standalone": "tsx scripts/migrate-standalone.ts",
+    "stack:up": "docker compose -f docker-compose.stack.yml up -d --build",
+    "stack:down": "docker compose -f docker-compose.stack.yml down",
+    "stack:reset": "docker compose -f docker-compose.stack.yml down -v",
+    "stack:ps": "docker compose -f docker-compose.stack.yml ps",
+    "stack:logs": "docker compose -f docker-compose.stack.yml logs -f"
   },
   "keywords": [
     "performance",

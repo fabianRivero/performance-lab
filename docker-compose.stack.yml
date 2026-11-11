@@ -1,0 +1,138 @@
+# Stack completo del Performance Lab: API + Dashboard + Postgres + Redis.
+#
+# UN SOLO ORIGEN PUBLICO: nginx sirve el dashboard y reenvia /api al backend.
+# Asi no hay CORS, ni dos URLs que recordar, ni Allowed Origins que se
+# pueda olvidar configurar.
+#
+#   http://localhost:8080/          -> dashboard
+#   http://localhost:8080/api/...   -> API
+#
+# Para desarrollo, el compose de datos esta en docker-compose.yml (solo
+# postgres y redis) y el dashboard corre en Vite con su proxy. Este compose
+# es el de produccion: todo dentro de la red de Docker.
+#
+# USO
+#   docker compose -f docker-compose.stack.yml up -d --build
+#   docker compose -f docker-compose.stack.yml ps
+#   docker compose -f docker-compose.stack.yml logs -f api
+#   docker compose -f docker-compose.stack.yml down          (conserva datos)
+#   docker compose -f docker-compose.stack.yml down -v       (borra datos)
+
+name: performance-lab
+
+services:
+  # ------------------------------------------------------------------
+  # API: el backend con los modulos de benchmark
+  # ------------------------------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: perf-lab-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      DATABASE_URL: postgresql://app:app@postgres:5432/app_dev
+      REDIS_URL: redis://redis:6379
+      REDIS_PREFIX: 'perf-lab:'
+      DB_POOL_MAX: '20'
+      DB_STATEMENT_TIMEOUT_MS: '20000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - perf-lab
+    # Sin puertos publicados: la API no se expone al host directamente, solo
+    # a traves del proxy. Un puerto abierto en la API seria una via para
+    # saltarse los headers de seguridad del nginx.
+    expose:
+      - '3000'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # ------------------------------------------------------------------
+  # Dashboard: assets estaticos servidos por nginx
+  # ------------------------------------------------------------------
+  dashboard:
+    build:
+      context: ../performance-lab-dashboard
+      dockerfile: Dockerfile
+    container_name: perf-lab-dashboard
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - perf-lab
+    ports:
+      # Unico puerto publicado de toda la pila.
+      - '${PERF_LAB_PORT:-8080}:80'
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://localhost/health']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ------------------------------------------------------------------
+  # Datos
+  # ------------------------------------------------------------------
+  postgres:
+    image: postgres:17-alpine
+    container_name: perf-lab-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-app_dev}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - perf-lab
+    expose:
+      - '5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-app_dev}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: perf-lab-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - 'yes'
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - redis-data:/data
+    networks:
+      - perf-lab
+    expose:
+      - '6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+networks:
+  perf-lab:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  redis-data:
