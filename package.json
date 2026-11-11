@@ -35,7 +35,8 @@
     "stack:down": "docker compose -f docker-compose.stack.yml down",
     "stack:reset": "docker compose -f docker-compose.stack.yml down -v",
     "stack:ps": "docker compose -f docker-compose.stack.yml ps",
-    "stack:logs": "docker compose -f docker-compose.stack.yml logs -f"
+    "stack:logs": "docker compose -f docker-compose.stack.yml logs -f",
+    "seed:standalone": "tsx scripts/seed-standalone.ts"
   },
   "keywords": [
     "performance",

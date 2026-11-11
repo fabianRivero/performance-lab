@@ -15,5 +15,10 @@ set -e
 echo "[entrypoint] Aplicando migraciones..."
 node dist/scripts/migrate-standalone.js
 
+# El seed solo corre si la base esta vacia. En un despliegue con datos
+# reales no se toca nada: es lo que hace seguro reiniciar el contenedor.
+echo "[entrypoint] Verificando datos de demostracion..."
+node dist/scripts/seed-standalone.js
+
 echo "[entrypoint] Iniciando la API..."
 exec node dist/src/main.js
