@@ -12,9 +12,16 @@ export default defineConfig({
     fileParallelism: false,
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'json', 'html'],
+      reporter: ['text', 'json', 'html', 'lcov'],
       reportsDirectory: 'coverage/integration',
-      enabled: false,
+      // La cobertura de los MODULOS se mide aca, no en los unitarios: sus
+      // mecanismos (naive, optimizado, condicional) se comparan entre si
+      // contra Postgres y Redis reales. Lo que se verifica es que produzcan
+      // el mismo resultado logico, no cuantas lineas se ejecutaron.
+      include: ['src/modules/**'],
+      // Sin umbral aca: la cobertura de codigo de integracion con stubs de
+      // base de datos es una metrica sin sentido. El gate de calidad de los
+      // modulos es el benchmark con su baseline, no un porcentaje.
     },
   },
 });

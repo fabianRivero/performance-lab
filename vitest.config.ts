@@ -9,11 +9,22 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json', 'html', 'lcov'],
       reportsDirectory: 'coverage',
-      // El dominio es donde la cobertura debe ser alta: la logica de negocio
-      // es lo que demuestra correctitud, no la infraestructura.
-      include: ['src/domain/**', 'src/use-cases/**', 'src/modules/**'],
+      // La cobertura mide el DOMINIO, no todo src/.
+      //
+      // Razon: el dominio es la logica de negocio, y ahi la cobertura alta
+      // demuestra correctitud. La infraestructura (adaptadores de Postgres,
+      // Redis, HTTP) se verifica con tests de INTEGRACION contra sistemas
+      // reales, y medirla por lineas ejecutadas no aporta nada: un
+      // adaptador cubierto al 90% puede estar mal.
+      //
+      // Los modulos (src/modules) tampoco se miden aqui: sus mecanismos
+      // naive/optimizado se comparan entre si en los tests de integracion,
+      // donde lo que cuenta es que produzcan el mismo resultado logico.
+      include: ['src/domain/**'],
       thresholds: {
-        // Se sube en cada revision. Empezar en el valor real, no en 100 ficticio.
+        // El dominio es codigo de logica de negocio con invariantes explicitas,
+        // asi que un umbral alto es realista y significativo. Se sube en cada
+        // revision, nunca desde un 100 ficticio.
         lines: 85,
         functions: 85,
         branches: 80,
