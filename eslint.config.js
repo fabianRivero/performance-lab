@@ -71,4 +71,16 @@ export default [
       'no-console': 'off',
     },
   },
+  {
+    // Los scripts de CLI corren en Node: necesitan los globals de Node
+    // (process, console, Buffer). El bloque anterior solo los eximia de la
+    // regla no-console, pero no declaraba el entorno, y por eso la regla
+    // no-undef los marcaba.
+    files: ['scripts/**/*.ts'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
 ];
