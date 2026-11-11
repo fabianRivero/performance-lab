@@ -60,7 +60,9 @@ async function main(): Promise<void> {
     await waitForDatabase(pool);
     await ensureMigrationsTable(pool);
 
-    const files = (await readdir(MIGRATIONS_DIR)).filter((file) => file.endsWith('.sql')).sort();
+    const files = (await readdir(MIGRATIONS_DIR))
+      .filter((file) => file.endsWith('.sql') && !file.endsWith('.down.sql'))
+      .sort();
 
     if (files.length === 0) {
       console.log('[migrate] No hay migraciones que aplicar.');

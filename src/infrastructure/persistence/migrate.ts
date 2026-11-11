@@ -103,7 +103,9 @@ export async function rollbackLastMigration(
 export async function runMigrations(pool: InstrumentedPool = createPool()): Promise<void> {
   await ensureMigrationsTable(pool);
 
-  const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql')).sort();
+  const files = (await readdir(MIGRATIONS_DIR))
+    .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
+    .sort();
 
   if (files.length === 0) {
     console.log('[migrate] No hay migraciones que aplicar.');
