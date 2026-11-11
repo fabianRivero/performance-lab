@@ -36,7 +36,8 @@
     "stack:reset": "docker compose -f docker-compose.stack.yml down -v",
     "stack:ps": "docker compose -f docker-compose.stack.yml ps",
     "stack:logs": "docker compose -f docker-compose.stack.yml logs -f",
-    "seed:standalone": "tsx scripts/seed-standalone.ts"
+    "seed:standalone": "tsx scripts/seed-standalone.ts",
+    "migrate:rollback": "tsx scripts/migrate-standalone.ts --rollback"
   },
   "keywords": [
     "performance",

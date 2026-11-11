@@ -52,6 +52,54 @@ async function appliedMigrations(pool: InstrumentedPool): Promise<Set<string>> {
   return new Set(result.rows.map((row) => row.name));
 }
 
+/**
+ * Revierte la ultima migracion aplicada.
+ *
+ * El plan (§8.2, criterio 7) pide migraciones "versionadas y reversibles".
+ * El rollback busca el archivo `.down.sql` correspondiente: si existe, lo
+ * ejecuta y quita el registro de `_migrations`.
+ *
+ * Si no hay `.down.sql`, la migracion se considera irreversible y se lanza
+ * un error explicito en vez de fingir que se revirtio.
+ */
+export async function rollbackLastMigration(
+  pool: InstrumentedPool = createPool(),
+): Promise<string | undefined> {
+  const result = await pool.query<{ name: string }>(
+    'SELECT name FROM _migrations ORDER BY applied_at DESC, name DESC LIMIT 1',
+  );
+
+  const last = result.rows[0];
+  if (!last) {
+    return undefined;
+  }
+
+  const downName = last.name.replace(/\.sql$/, '.down.sql');
+  const downPath = join(MIGRATIONS_DIR, downName);
+
+  let downSql: string;
+  try {
+    downSql = await readFile(downPath, 'utf-8');
+  } catch {
+    throw new Error(`La migracion ${last.name} no es reversible: falta ${downName}.`);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(downSql);
+    await client.query('DELETE FROM _migrations WHERE name = $1', [last.name]);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  return last.name;
+}
+
 export async function runMigrations(pool: InstrumentedPool = createPool()): Promise<void> {
   await ensureMigrationsTable(pool);
 
