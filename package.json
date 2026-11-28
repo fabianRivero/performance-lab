@@ -78,7 +78,7 @@
     "url": "https://github.com/<usuario>/performance-lab.git"
   },
   "dependencies": {
-    "ioredis": "5.4.1",
+    "ioredis": "6.1.0",
     "pg": "^8.23.1",
     "redis": "^6.3.1"
   }
